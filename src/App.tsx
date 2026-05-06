@@ -1,5 +1,38 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import psqlogo from './assets/psqlogo.png';
+
+interface User {
+  name: string;
+  email: string;
+  role: 'commuter' | 'driver';
+  password?: string;
+}
+
+interface Jeep {
+  id: number;
+  route: string;
+  plate: string;
+  dist: string;
+  eta: number;
+  seats: number;
+  pax: number;
+  status: 'available' | 'near' | 'full';
+}
+
+interface JeepForm {
+  plate: string;
+  route: string;
+  name: string;
+}
+
+interface TripLogEntry {
+  route: string;
+  time: string;
+  fare: string;
+  col: string;
+}
+
+type AuthForm = { name: string; email: string; password: string; confirm: string };
 
 /* ─── CONSTANTS ─────────────────────────────────────────── */
 const ROUTES_LIST = [
@@ -10,7 +43,7 @@ const ROUTES_LIST = [
   'Monumento – Divisoria',
   'Baclaran – Quiapo via Taft',
 ];
-const STOPS = {
+const STOPS: Record<string, string[]> = {
   'Cubao – Quiapo via España': [
     'Cubao MRT',
     'Anonas',
@@ -52,11 +85,11 @@ const STOPS = {
 };
 const BASE_FARE = 13;
 const KM_RATE = 1.8;
-const calcFare = (km) =>
+const calcFare = (km: number): number =>
   km <= 4 ? BASE_FARE : Math.ceil(BASE_FARE + (km - 4) * KM_RATE);
 
 /* ─── INITIAL MOCK DATA ─────────────────────────────────── */
-const INIT_JEEPS = [
+const INIT_JEEPS: Jeep[] = [
   {
     id: 0,
     route: 'Cubao – Quiapo via España',
@@ -310,7 +343,7 @@ const css = `
 
 /* ─── SHARED COMPONENTS ──────────────────────────────────── */
 
-function LoadingScreen({ done }) {
+function LoadingScreen({ done }: { done: boolean }) {
   const [step, setStep] = useState(0);
   const steps = [
     'Locating your position…',
@@ -348,7 +381,7 @@ function LoadingScreen({ done }) {
   );
 }
 
-function MapSVG({ jeeps, selected, onSelect }) {
+function MapSVG({ jeeps, selected, onSelect }: { jeeps: Jeep[]; selected: number; onSelect: (id: number) => void }) {
   const pts = [
     { id: 0, cx: 70, cy: 90 },
     { id: 1, cx: 210, cy: 55 },
@@ -478,7 +511,6 @@ function MapSVG({ jeeps, selected, onSelect }) {
               />
               <image
                 href={psqlogo}
-                xlinkHref={psqlogo}
                 x={p.cx - 10}
                 y={p.cy - 10}
                 width="20"
@@ -516,10 +548,10 @@ function MapSVG({ jeeps, selected, onSelect }) {
 }
 
 /* ─── AUTH SCREEN ────────────────────────────────────────── */
-function AuthScreen({ onLogin }) {
-  const [authTab, setAuthTab] = useState('login'); // login | register
-  const [role, setRole] = useState('commuter');
-  const [form, setForm] = useState({
+function AuthScreen({ onLogin }: { onLogin: (user: User) => void }) {
+  const [authTab, setAuthTab] = useState('login');
+  const [role, setRole] = useState<'commuter' | 'driver'>('commuter');
+  const [form, setForm] = useState<AuthForm>({
     name: '',
     email: '',
     password: '',
@@ -527,7 +559,7 @@ function AuthScreen({ onLogin }) {
   });
   const [err, setErr] = useState('');
 
-  const MOCK_USERS = [
+  const MOCK_USERS: User[] = [
     {
       name: 'Juan dela Cruz',
       email: 'juan@email.com',
@@ -542,7 +574,7 @@ function AuthScreen({ onLogin }) {
     },
   ];
 
-  const upd = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const upd = (k: keyof AuthForm, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   const handleLogin = () => {
     setErr('');
@@ -708,7 +740,7 @@ function AuthScreen({ onLogin }) {
 }
 
 /* ─── PROFILE SCREEN ─────────────────────────────────────── */
-function ProfileScreen({ user, onLogout }) {
+function ProfileScreen({ user, onLogout }: { user: User; onLogout: () => void }) {
   const history = [
     {
       route: 'Cubao → Quiapo',
@@ -896,11 +928,11 @@ function FareScreen() {
 
       <div className="card">
         <div className="card-label">Discounted Fares (20% off)</div>
-        {[
+        {([
           ['🎓 Student / Youth', 'var(--blue)', disc],
           ['🧓 Senior Citizen', 'var(--green)', disc],
           ['♿ PWD', 'var(--red)', disc],
-        ].map(([type, col, amt]) => (
+        ] as [string, string, number][]).map(([type, col, amt]) => (
           <div key={type} className="fare-row">
             <span style={{ fontSize: 13 }}>{type}</span>
             <span
@@ -936,7 +968,7 @@ function FareScreen() {
 }
 
 /* ─── COMMUTER SCREEN ────────────────────────────────────── */
-function CommuterScreen({ user, onLogout }) {
+function CommuterScreen({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [navTab, setNavTab] = useState('Home');
   const [selected, setSelected] = useState(0);
   const [filterTab, setFilterTab] = useState('All');
@@ -973,7 +1005,6 @@ function CommuterScreen({ user, onLogout }) {
     hour: '2-digit',
     minute: '2-digit',
   });
-  const sel = jeeps[Math.min(selected, jeeps.length - 1)];
   const PILL = { available: 'pill-av', near: 'pill-near', full: 'pill-full' };
   const SLABEL = { available: 'Available', near: '3 seats left', full: 'Full' };
 
@@ -984,6 +1015,11 @@ function CommuterScreen({ user, onLogout }) {
       return false;
     return true;
   });
+
+  const sel =
+    filtered.find((j) => j.id === selected) ??
+    filtered[0] ??
+    jeeps[Math.min(selected, jeeps.length - 1)];
 
   const NavBar = () => (
     <div className="bottom-nav">
@@ -1090,7 +1126,7 @@ function CommuterScreen({ user, onLogout }) {
             Pasadang<span>QC</span>
           </div>
           <div className="header-sub">
-            📍 Cubao → Quiapo · Hi, {user.name.split(' ')[0]}!
+            Hi, {user.name.split(' ')[0]}!
           </div>
         </div>
         <div className="live-badge">
@@ -1297,9 +1333,17 @@ function CommuterScreen({ user, onLogout }) {
   setup: first-time? yes→QR scan→input details, no→auto-connect
   driving: select route → select load (mostly empty / half / almost full) → repeat → reverse → turn off
 */
-function QRModal({ onClose, onConfirm }) {
+function QRModal({ onClose, onConfirm }: { onClose: () => void; onConfirm: (form: JeepForm) => void }) {
   const [step, setStep] = useState('scan');
-  const [form, setForm] = useState({ plate: '', route: '', name: '' });
+  const [form, setForm] = useState<JeepForm>({ plate: '', route: '', name: '' });
+  const qrCells = useMemo(() =>
+    Array.from({ length: 7 }, (_, r) =>
+      Array.from({ length: 7 }, (_, c) => {
+        const corner = (r < 3 && c < 3) || (r < 3 && c > 3) || (r > 3 && c < 3);
+        return corner || Math.random() > 0.5;
+      })
+    )
+  , []);
   const handleConfirm = () => {
     if (form.plate && form.route && form.name) {
       onConfirm(form);
@@ -1320,26 +1364,18 @@ function QRModal({ onClose, onConfirm }) {
             </div>
             <div className="qr-frame">
               <svg width="110" height="110" viewBox="0 0 110 110">
-                {[0, 1, 2, 3, 4, 5, 6].map((r) =>
-                  [0, 1, 2, 3, 4, 5, 6].map((c) => {
-                    const corner =
-                      (r < 3 && c < 3) || (r < 3 && c > 3) || (r > 3 && c < 3);
-                    return (
-                      <rect
-                        key={`${r}-${c}`}
-                        x={c * 14 + 7}
-                        y={r * 14 + 7}
-                        width="11"
-                        height="11"
-                        rx="2"
-                        fill={
-                          corner || Math.random() > 0.5
-                            ? '#E63B2E'
-                            : 'transparent'
-                        }
-                      />
-                    );
-                  })
+                {qrCells.map((row, r) =>
+                  row.map((filled, c) => (
+                    <rect
+                      key={`${r}-${c}`}
+                      x={c * 14 + 7}
+                      y={r * 14 + 7}
+                      width="11"
+                      height="11"
+                      rx="2"
+                      fill={filled ? '#E63B2E' : 'transparent'}
+                    />
+                  ))
                 )}
                 <rect
                   x="7"
@@ -1432,26 +1468,26 @@ function QRModal({ onClose, onConfirm }) {
   );
 }
 
-function DriverScreen({ user }) {
+function DriverScreen({ user }: { user: User }) {
   // flowchart states: 'setup' | 'active' | 'off'
   const [driverState, setDriverState] = useState('setup'); // first visit shows setup
-  const [isFirstTime, setIsFirstTime] = useState(null); // null = not chosen yet
+  const [, setIsFirstTime] = useState<boolean | null>(null);
   const [showQR, setShowQR] = useState(false);
-  const [jeepInfo, setJeepInfo] = useState(null); // { plate, route, name }
+  const [jeepInfo, setJeepInfo] = useState<JeepForm | null>(null);
   const [selectedRoute, setSelectedRoute] = useState('');
-  const [loadStatus, setLoadStatus] = useState(null); // "empty"|"half"|"full"
+  const [loadStatus, setLoadStatus] = useState<'empty' | 'half' | 'full' | null>(null);
   const [gps, setGps] = useState(true);
   const [accepting, setAccepting] = useState(true);
   const [pax, setPax] = useState(0);
   const [earnings, setEarnings] = useState(0);
   const [trips, setTrips] = useState(0);
-  const [tripLog, setTripLog] = useState([]);
+  const [tripLog, setTripLog] = useState<TripLogEntry[]>([]);
   const [reversed, setReversed] = useState(false);
   const [time, setTime] = useState(new Date());
   const SEATS = 16;
   const pct = Math.round((pax / SEATS) * 100);
   const barCol = pct >= 100 ? '#E63B2E' : pct >= 75 ? '#F5C518' : '#1aab6d';
-  const hhmm = (t) =>
+  const hhmm = (t: Date) =>
     t.toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' });
 
   useEffect(() => {
@@ -1466,10 +1502,12 @@ function DriverScreen({ user }) {
         if (n >= SEATS) {
           const route = jeepInfo?.route || selectedRoute || ROUTES_LIST[0];
           const fare = `₱${calcFare(Math.floor(Math.random() * 10 + 4))}`;
+          const currentPct = Math.round((p / SEATS) * 100);
+          const col = currentPct >= 100 ? '#E63B2E' : currentPct >= 75 ? '#F5C518' : '#1aab6d';
           setEarnings((e) => e + parseInt(fare.replace('₱', '')));
           setTrips((tr) => tr + 1);
           setTripLog((l) => [
-            { route, time: hhmm(new Date()), fare, col: barCol },
+            { route, time: hhmm(new Date()), fare, col },
             ...l.slice(0, 4),
           ]);
           return 4;
@@ -1480,7 +1518,7 @@ function DriverScreen({ user }) {
     return () => clearInterval(t);
   }, [driverState, jeepInfo, selectedRoute]);
 
-  const handleQRConfirm = (form) => {
+  const handleQRConfirm = (form: JeepForm) => {
     setJeepInfo(form);
     setShowQR(false);
     setSelectedRoute(form.route);
@@ -1892,12 +1930,13 @@ function DriverScreen({ user }) {
 /* ─── ROOT APP ───────────────────────────────────────────── */
 export default function App() {
   const [loaded, setLoaded] = useState(false);
-  const [user, setUser] = useState(null); // null = not logged in
+  const [user, setUser] = useState<User | null>(null);
   const [mode, setMode] = useState('commuter');
   const [time, setTime] = useState(new Date());
 
   useEffect(() => {
-    setTimeout(() => setLoaded(true), 2900);
+    const t = setTimeout(() => setLoaded(true), 2900);
+    return () => clearTimeout(t);
   }, []);
   useEffect(() => {
     const t = setInterval(() => setTime(new Date()), 1000);
@@ -1908,7 +1947,7 @@ export default function App() {
     minute: '2-digit',
   });
 
-  const handleLogin = (u) => {
+  const handleLogin = (u: User) => {
     setUser(u);
     setMode(u.role === 'driver' ? 'driver' : 'commuter');
   };
